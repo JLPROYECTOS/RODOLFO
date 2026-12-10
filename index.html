@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datos del conductor – BigMat</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<style>
+:root{--azul:#1d3f8f;--line:#c9ced9;--bg:#f4f5f8;--card:#fff;--txt:#1d1d1b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);padding:24px 14px}
+.wrap{max-width:660px;margin:0 auto;background:var(--card);border-radius:12px;padding:28px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{margin:0 0 8px;font-size:13px;color:#555;line-height:1.5}
+h2{font-size:15px;margin:22px 0 6px}
+label{display:block;font-size:13px;margin:12px 0 4px;color:#333}
+input[type=text],input[type=date]{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font-size:15px;background:#fff;font-family:inherit}
+input:focus{outline:2px solid var(--azul);outline-offset:-1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.row{grid-template-columns:1fr}}
+.sigbox{position:relative;border:1.5px dashed #8a93a6;border-radius:10px;background:#fff;height:170px;touch-action:none;margin-top:4px}
+canvas{width:100%;height:100%;display:block;border-radius:10px;cursor:crosshair}
+.hint{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#9aa1b1;pointer-events:none;font-size:14px}
+.sigtools{display:flex;justify-content:flex-end;margin-top:6px}
+button{font:inherit;border:0;border-radius:8px;cursor:pointer}
+.ghost{background:#eef1f7;color:var(--azul);padding:7px 12px;font-size:13px}
+.primary{background:var(--azul);color:#fff;font-weight:600;width:100%;margin-top:22px;font-size:16px;padding:13px}
+.primary:disabled{opacity:.5;cursor:not-allowed}
+.msg{margin-top:12px;font-size:14px;min-height:20px;line-height:1.5}
+.err{color:#b3261e}.ok{color:#17663a}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Datos del conductor</h1>
+  <p class="sub">Rellena los datos, firma en el recuadro y genera el PDF. El PDF es el documento original de BigMat con los datos y la firma colocados sobre sus campos; el resto no se modifica. Nada se envía a ningún servidor: el PDF se genera en tu navegador.</p>
+
+  <h2>Datos del trabajador</h2>
+  <label for="nombre">Nombre y apellidos</label>
+  <input type="text" id="nombre" autocomplete="name">
+  <label for="dni">DNI / NIE</label>
+  <input type="text" id="dni">
+  <label for="domicilio">Domicilio</label>
+  <input type="text" id="domicilio">
+  <label for="cp">Código postal y localidad</label>
+  <input type="text" id="cp">
+
+  <h2>Firma del trabajador</h2>
+  <div class="row">
+    <div>
+      <label for="lugar">Lugar</label>
+      <input type="text" id="lugar">
+    </div>
+    <div>
+      <label for="fecha">Fecha</label>
+      <input type="date" id="fecha">
+    </div>
+  </div>
+  <label>Firma</label>
+  <div class="sigbox">
+    <canvas id="sig"></canvas>
+    <div class="hint" id="hint">Firme aquí</div>
+  </div>
+  <div class="sigtools"><button type="button" class="ghost" id="clear">Borrar firma</button></div>
+
+  <button type="button" class="primary" id="gen">Generar PDF</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+// PDF original de BigMat, sin modificar. Debe estar en la misma carpeta que esta página.
+const PLANTILLA_URL="DATOS_CONDUCTOR.pdf";
+const H=841.92;
+const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const $=id=>document.getElementById(id);
+const msg=$('msg');
+function show(t,cls){msg.className='msg '+(cls||'');msg.textContent=t;}
+
+/* ---------- Firma ---------- */
+const cv=$('sig'), ctx=cv.getContext('2d');
+let drawing=false, hasSig=false, last=null;
+function setupCanvas(){
+  const r=cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  cv.width=Math.round(r.width*dpr); cv.height=Math.round(r.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.lineWidth=2.4; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#111';
+}
+function pos(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+cv.addEventListener('pointerdown',e=>{drawing=true;last=pos(e);cv.setPointerCapture(e.pointerId);e.preventDefault();});
+cv.addEventListener('pointermove',e=>{
+  if(!drawing)return;
+  const p=pos(e);
+  ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(p.x,p.y);ctx.stroke();
+  last=p; if(!hasSig){hasSig=true;$('hint').style.display='none';}
+});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>{drawing=false;}));
+$('clear').onclick=()=>{
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);ctx.restore();
+  hasSig=false;$('hint').style.display='';
+};
+setupCanvas();
+
+/* ---------- Utilidades ---------- */
+// Solo caracteres que Helvetica (WinAnsi) puede dibujar
+const clean=s=>(s||'').trim().replace(/[^\x20-\x7E -ÿ€]/g,'');
+function leer(){
+  const datos={
+    nombre:clean($('nombre').value), dni:clean($('dni').value),
+    domicilio:clean($('domicilio').value), cp:clean($('cp').value),
+    lugar:clean($('lugar').value), fecha:$('fecha').value
+  };
+  const faltan=[];
+  if(!datos.nombre)faltan.push('nombre y apellidos');
+  if(!datos.dni)faltan.push('DNI / NIE');
+  if(!datos.domicilio)faltan.push('domicilio');
+  if(!datos.cp)faltan.push('código postal y localidad');
+  if(!datos.lugar)faltan.push('lugar');
+  if(!datos.fecha)faltan.push('fecha');
+  if(!hasSig)faltan.push('firma');
+  if(faltan.length)throw new Error('Falta completar: '+faltan.join(', ')+'.');
+  const [y,m,d]=datos.fecha.split('-').map(Number);
+  datos.dia=String(d); datos.mes=MESES[m-1]; datos.anio=String(y);
+  datos.firma=cv.toDataURL('image/png');
+  return datos;
+}
+
+/* ---------- Rellenar el PDF original ----------
+   Coordenadas tomadas del PDF original (origen arriba-izquierda, en puntos):
+   cada campo XXX se tapa con un rectángulo blanco y se escribe el valor encima. */
+async function rellenarPdf(d){
+  const {PDFDocument,StandardFonts,rgb}=PDFLib;
+  const resp=await fetch(PLANTILLA_URL);
+  if(!resp.ok)throw new Error('No se encuentra el PDF original ('+PLANTILLA_URL+').');
+  const pdf=await PDFDocument.load(await resp.arrayBuffer());
+  const page=pdf.getPages()[0];
+  const font=await pdf.embedFont(StandardFonts.Helvetica);
+  const bold=await pdf.embedFont(StandardFonts.HelveticaBold);
+  const WHITE=rgb(1,1,1), BLK=rgb(0.05,0.05,0.05);
+
+  // Tapa una zona (coordenadas de origen superior) con blanco
+  const tapar=(x0,x1,top,bottom)=>page.drawRectangle({
+    x:x0-1,y:H-bottom-1,width:x1-x0+2,height:(bottom-top)+2,color:WHITE,borderWidth:0
+  });
+  // Escribe texto con la línea base de la palabra original; reduce tamaño si no cabe
+  const escribir=(t,x,top,bottom,f,size,maxRight=548)=>{
+    let s=size;
+    while(f.widthOfTextAtSize(t,s)>maxRight-x && s>7) s-=0.5;
+    page.drawText(t,{x,y:H-bottom+0.2*(bottom-top),size:s,font:f,color:BLK});
+  };
+  const SZ=12;
+
+  // Nombre, DNI, domicilio, código postal y localidad
+  tapar(227.93,259.32,120.49,136.68); escribir(d.nombre,227.93,120.49,136.68,font,SZ);
+  tapar(174.34,197.89,145.45,161.64); escribir(d.dni,174.34,145.45,161.64,font,SZ);
+  tapar(177.04,208.43,170.41,186.6);  escribir(d.domicilio,177.04,170.41,186.6,font,SZ);
+  tapar(257.62,296.85,195.37,211.56); escribir(d.cp,257.62,195.37,211.56,font,SZ);
+
+  // Línea "En XXXX, a XXXXX de XXXX de XXXX": se reescribe completa para que quepa el texto
+  tapar(85,330,454.34,470.95);
+  escribir(`En ${d.lugar}, a ${d.dia} de ${d.mes} de ${d.anio}`,85.1,454.34,470.95,bold,SZ,545);
+
+  // Firma: se tapa "XXXX" y se dibuja la firma dentro de su hueco (122.5–330, 479–496)
+  tapar(122.52,155.78,479.3,495.91);
+  const img=await pdf.embedPng(d.firma);
+  const dims=img.scale(1);
+  const k=Math.min(200/dims.width,30/dims.height);
+  const iw=dims.width*k, ih=dims.height*k;
+  const centroY=H-487.6;
+  page.drawImage(img,{x:122.5,y:centroY-ih/2,width:iw,height:ih});
+
+  return await pdf.save();
+}
+
+/* ---------- Descarga normal (funciona en cualquier navegador) ---------- */
+function descargar(bytes,nombre){
+  const blob=new Blob([bytes],{type:'application/pdf'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+
+$('gen').onclick=async()=>{
+  let datos;
+  try{datos=leer();}catch(err){show(err.message,'err');return;}
+  const btn=$('gen');btn.disabled=true;show('Generando PDF…');
+  try{
+    const bytes=await rellenarPdf(datos);
+    const nombreFich='Datos_conductor_'+(datos.nombre.replace(/[^\w]+/g,'_').replace(/^_|_$/g,'')||'BigMat')+'.pdf';
+    descargar(bytes,nombreFich);
+    show('PDF generado. Si no se descarga, revisa la configuración de descargas de tu navegador.','ok');
+  }catch(err){
+    show('No se pudo generar el PDF: '+(err&&err.message?err.message:err),'err');
+  }finally{
+    btn.disabled=false;
+  }
+};
+</script>
+</body>
+</html>
