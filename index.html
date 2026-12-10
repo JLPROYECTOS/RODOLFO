@@ -150,22 +150,22 @@ async function rellenarPdf(d){
   const SZ=12;
 
   // Nombre, DNI, domicilio, código postal y localidad
-  tapar(227.93,259.32,120.49,136.68); escribir(d.nombre,227.93,120.49,136.68,font,SZ);
-  tapar(174.34,197.89,145.45,161.64); escribir(d.dni,174.34,145.45,161.64,font,SZ);
-  tapar(177.04,208.43,170.41,186.6);  escribir(d.domicilio,177.04,170.41,186.6,font,SZ);
-  tapar(257.62,296.85,195.37,211.56); escribir(d.cp,257.62,195.37,211.56,font,SZ);
+  tapar(227.07,414.72,120.87,135.52); escribir(d.nombre,227.07,120.87,135.52,font,SZ);
+  tapar(174.13,405.81,145.83,160.48); escribir(d.dni,174.13,145.83,160.48,font,SZ);
+  tapar(176.67,414.0,170.79,185.44);  escribir(d.domicilio,176.67,170.79,185.44,font,SZ);
+  tapar(257.06,411.62,195.75,210.4); escribir(d.cp,257.06,195.75,210.4,font,SZ);
 
   // Línea "En XXXX, a XXXXX de XXXX de XXXX": se reescribe completa para que quepa el texto
-  tapar(85,330,454.34,470.95);
-  escribir(`En ${d.lugar}, a ${d.dia} de ${d.mes} de ${d.anio}`,85.1,454.34,470.95,bold,SZ,545);
+  tapar(85,372,455.36,470.01);
+  escribir(`En ${d.lugar}, a ${d.dia} de ${d.mes} de ${d.anio}`,85.1,455.36,470.01,bold,SZ,545);
 
-  // Firma: se tapa "XXXX" y se dibuja la firma dentro de su hueco (122.5–330, 479–496)
-  tapar(122.52,155.78,479.3,495.91);
+  // Firma: se tapa "XXXX" y se dibuja la firma dentro de su hueco (122.5–271, 480–495)
+  tapar(122.41,271.45,480.32,494.97);
   const img=await pdf.embedPng(d.firma);
   const dims=img.scale(1);
-  const k=Math.min(200/dims.width,30/dims.height);
+  const k=Math.min(145/dims.width,30/dims.height);
   const iw=dims.width*k, ih=dims.height*k;
-  const centroY=H-487.6;
+  const centroY=H-487.65;
   page.drawImage(img,{x:122.5,y:centroY-ih/2,width:iw,height:ih});
 
   return await pdf.save();
